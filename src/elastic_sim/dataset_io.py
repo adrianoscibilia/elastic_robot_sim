@@ -149,6 +149,9 @@ def write_dataset(
     te_tier = te_tier_contract(manifest.get("plant_extras"))
     if te_tier is not None:
         contract["te_tier"] = te_tier
+    if manifest.get("rotor_coupling"):
+        # Rotor j turns at sum_i c_ji dq_i: the rotor inertia is C^T diag(J) C, not diag(J) (AssetSpec.rotor_coupling).
+        contract["rotor_coupling"] = manifest["rotor_coupling"]
     contract_path = csv_path.with_suffix(".contract.json")
     contract_path.write_text(json.dumps(contract, indent=2), encoding="utf-8")
     comparison_path = None

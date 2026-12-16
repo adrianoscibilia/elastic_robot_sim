@@ -284,9 +284,12 @@ def bag_diagnostics(
         if rotor_columns:
             values = frame[rotor_columns].to_numpy(dtype=float)[0]
             rotor = np.where(np.isfinite(values), values, 0.0)
+        from .torque_runners import rotor_inertia_matrix
+
+        rotor_matrix = rotor_inertia_matrix(asset, rotor)
         expected = np.asarray([
             idn.inverse_dynamics(pin, model, data, reference_q[i], reference_dq[i], reference_ddq[i])
-            + rotor * reference_ddq[i]
+            + rotor_matrix @ reference_ddq[i]
             for i in range(len(reference_q))
         ])
         scale = float(np.sqrt(np.mean(expected**2)))

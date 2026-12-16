@@ -530,7 +530,8 @@ def run_mujoco_torque(
         raise ValueError("Trajectory joint_names must match asset active_joints exactly")
     extras = NO_EXTRAS if extras is None else extras
     friction = FrictionModel.from_asset(asset) if friction is None else friction
-    model, _ = _build_model(asset, mujoco, time_step, body_overrides=dict(config or {}).get("body_overrides", {}))
+    model, _ = _build_model(asset, mujoco, time_step, body_overrides=dict(config or {}).get("body_overrides", {}),
+                            tendons=rotor_tendons(asset) if armature is not None else None)
     neutralize_mujoco_passive(model)
     if disable_contacts:
         disable_mujoco_contacts(model)
@@ -540,7 +541,7 @@ def run_mujoco_torque(
     qpos_idx = np.asarray([qpos for qpos, _ in active], dtype=int)
     dof_idx = np.asarray([dof for _, dof in active], dtype=int)
     if armature is not None:
-        model.dof_armature[dof_idx] = np.asarray(armature, dtype=float)
+        _set_rotor_armature(model, mujoco, asset, dof_idx, armature)
     if model_setup is not None:
         model_setup(mujoco, model)
     data = mujoco.MjData(model)
@@ -738,6 +739,8 @@ def run_newton_torque(
     from .generic_newton_runner import _as_numpy, _build_rigid_model, _new_solver
     from .plant_extras import NO_EXTRAS
 
+    if armature is not None:
+        _reject_newton_rotor_coupling(asset)
     if control_decimation < 1:
         raise ValueError("control_decimation must be >= 1")
     if tuple(trajectory.joint_names) != tuple(asset.joint_names):
@@ -854,6 +857,60 @@ def _refuse_newton_implicit(implicit_friction: bool, extras: "PlantExtras") -> N
             "the velocity-implicit link friction of a round-6 config is MuJoCo-only; audit it on "
             "Newton with the plant extras off (R6_00 Sec 3)"
         )
+
+
+# ---------------------------------------------------------------------------
+# Rotor coupling (AssetSpec.rotor_coupling)
+# ---------------------------------------------------------------------------
+
+def rotor_coupling_matrix(asset: AssetSpec) -> np.ndarray:
+    """``C`` with rotor ``i`` turning at ``C[i] @ dq``: the identity unless the asset declares a coupling."""
+    names = tuple(asset.joint_names)
+    index = {name: i for i, name in enumerate(names)}
+    matrix = np.eye(len(names))
+    for rotor, row in asset.rotor_coupling().items():
+        matrix[index[rotor]] = 0.0
+        for joint, value in row.items():
+            matrix[index[rotor], index[joint]] = value
+    return matrix
+
+
+def rotor_inertia_matrix(asset: AssetSpec, rotor_inertia: np.ndarray) -> np.ndarray:
+    """Joint-space rotor inertia ``C^T diag(J) C`` (``diag(J)`` for an uncoupled asset)."""
+    coupling = rotor_coupling_matrix(asset)
+    rotor = np.asarray(rotor_inertia, dtype=float).reshape(-1)
+    return coupling.T @ np.diag(rotor) @ coupling
+
+
+def rotor_tendons(asset: AssetSpec, prefix: str = "") -> dict[str, dict[str, float]]:
+    """MuJoCo fixed tendons carrying the coupled rotors: ``rotor__<joint>`` over the ``<prefix><joint>`` DOFs.
+
+    A coupled rotor's inertia is the tendon's armature (``J J_t^T J_t`` in the mass matrix, ``J_t = C[i]``);
+    MuJoCo's per-DOF armature can only put it on the diagonal.  ``prefix`` is ``motor__`` on an elastic chain,
+    whose rotors sit on the motor DOFs.
+    """
+    return {f"rotor__{rotor}": {prefix + joint: value for joint, value in row.items()}
+            for rotor, row in asset.rotor_coupling().items()}
+
+
+def _set_rotor_armature(model: Any, mujoco: Any, asset: AssetSpec, dofs: np.ndarray, rotor: np.ndarray) -> None:
+    """Put each rotor on its DOF's armature, or on its ``rotor__`` tendon when the asset couples it."""
+    rotor = np.asarray(rotor, dtype=float).reshape(-1)
+    coupled = asset.rotor_coupling()
+    for index, name in enumerate(asset.joint_names):
+        if name in coupled:
+            tendon = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_TENDON, f"rotor__{name}")
+            if tendon < 0:
+                raise ValueError(f"rotor of {name!r} is coupled but the model has no rotor__{name} tendon")
+            model.dof_armature[int(dofs[index])] = 0.0
+            model.tendon_armature[tendon] = rotor[index]
+        else:
+            model.dof_armature[int(dofs[index])] = rotor[index]
+
+
+def _reject_newton_rotor_coupling(asset: AssetSpec) -> None:
+    if asset.rotor_coupling():
+        raise NotImplementedError(f"asset {asset.name!r} couples its rotors (rotor_coupling): MuJoCo only")
 
 
 # ---------------------------------------------------------------------------
@@ -1127,6 +1184,8 @@ class SeaMotorController:
                 for joint in asset.resolve_active_joints()
             ], dtype=float)
         self.effort_limit = np.asarray(effort_limit, dtype=float)
+        # The rotors through the asset's motor coupling (diag(J) when it has none).
+        self._rotor = rotor_inertia_matrix(asset, transmission.rotor_inertia)
 
     compensates_friction = True
 
@@ -1148,7 +1207,7 @@ class SeaMotorController:
         total = self._idn.inverse_dynamics(
             self._pin, self._model, self._data, q_motor, dq_motor, commanded,
             friction=self.friction, epsilon=self.epsilon,
-        ) + self.transmission.rotor_inertia * commanded
+        ) + self._rotor @ commanded
         total = np.clip(total, -self.effort_limit, self.effort_limit)
         return TorqueCommand(total=total, feedforward=feedforward, feedback=total - feedforward)
 
@@ -1223,7 +1282,8 @@ def run_mujoco_elastic_torque(
     )
     parameters = transmission.as_mapping(names)
     model, _ = _build_model(asset, mujoco, time_step, elastic_transmissions=parameters,
-                            body_overrides=dict(config or {}).get("body_overrides", {}))
+                            body_overrides=dict(config or {}).get("body_overrides", {}),
+                            tendons=rotor_tendons(asset, "motor__"))
     neutralize_mujoco_passive(model)
     if disable_contacts:
         disable_mujoco_contacts(model)
@@ -1231,7 +1291,8 @@ def run_mujoco_elastic_torque(
     for index, name in enumerate(names):
         model.jnt_stiffness[addresses[name]["elastic_joint_id"]] = transmission.stiffness[index]
         model.dof_damping[addresses[name]["elastic_dof"]] = transmission.damping[index]
-        model.dof_armature[addresses[name]["motor_dof"]] = transmission.rotor_inertia[index]
+    _set_rotor_armature(model, mujoco, asset, np.asarray([addresses[n]["motor_dof"] for n in names]),
+                        transmission.rotor_inertia)
     if model_setup is not None:
         model_setup(mujoco, model)
     data = mujoco.MjData(model)
@@ -1429,6 +1490,7 @@ def run_newton_elastic_torque(
     )
     from .plant_extras import NO_EXTRAS
 
+    _reject_newton_rotor_coupling(asset)
     extras = NO_EXTRAS if extras is None else extras
     _refuse_newton_implicit(implicit_friction, extras)
     if control_decimation < 1:

@@ -1269,6 +1269,8 @@ def generate(
         "unstable_bags": unstable_bags,
         "n_dof": n_dof,
         "joint_names": list(asset.joint_names),
+        # Only when the asset couples a rotor (AssetSpec.rotor_coupling), so an uncoupled build keeps its bytes.
+        **({"rotor_coupling": asset.rotor_coupling()} if asset.rotor_coupling() else {}),
         "sample_time_step": config.sample_time_step,
         "control_decimation": config.control_decimation,
         "controller": describe_controller(config.controller),

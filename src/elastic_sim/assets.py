@@ -85,6 +85,31 @@ class AssetSpec:
     def joint_names(self) -> tuple[str, ...]:
         return tuple(joint.name for joint in self.resolve_active_joints())
 
+    def rotor_coupling(self) -> dict[str, dict[str, float]]:
+        """Rotors that do not turn with their own joint alone, from the asset YAML's ``rotor_coupling``.
+
+        ``rotor_coupling: {A3: {A2: 1.0, A3: 1.0}}`` says that the rotor whose reflected inertia is declared on
+        joint ``A3`` turns with ``dq_A2 + dq_A3`` (a parallelogram arm whose axis-3 motor drives the absolute
+        forearm angle).  With the coupling matrix ``C`` (identity rows for every joint not listed) the rotors add
+        ``C^T diag(J) C`` to the joint-space inertia instead of ``diag(J)``.  Empty when the asset declares none.
+        """
+        raw = self.metadata.get("rotor_coupling") or {}
+        if not isinstance(raw, dict):
+            raise ValueError(f"Asset {self.name!r} rotor_coupling must map a joint to {{joint: coefficient}}")
+        names = set(self.joint_names)
+        result: dict[str, dict[str, float]] = {}
+        for rotor, row in raw.items():
+            if rotor not in names or not isinstance(row, dict) or not row:
+                raise ValueError(f"Asset {self.name!r} rotor_coupling: {rotor!r} is not an active joint "
+                                 f"with a {{joint: coefficient}} mapping")
+            unknown = [joint for joint in row if joint not in names]
+            if unknown:
+                raise ValueError(f"Asset {self.name!r} rotor_coupling[{rotor!r}] names unknown joints {unknown}")
+            if not float(row.get(rotor, 0.0)):
+                raise ValueError(f"Asset {self.name!r} rotor_coupling[{rotor!r}] needs a nonzero own coefficient")
+            result[str(rotor)] = {str(joint): float(value) for joint, value in row.items()}
+        return result
+
     def validate_resources(self) -> tuple[Path, ...]:
         """Validate every mesh referenced by this portable robot description.
 

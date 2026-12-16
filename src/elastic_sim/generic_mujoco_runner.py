@@ -269,9 +269,23 @@ def _build_model(
     asset: AssetSpec, mujoco: Any, time_step: float,
     *, elastic_transmissions: Mapping[str, Mapping[str, float | None]] | None = None,
     body_overrides: Mapping[str, Mapping[str, float]] | None = None,
+    tendons: Mapping[str, Mapping[str, float]] | None = None,
 ) -> tuple[Any, bool]:
+    """Import the asset's URDF into MuJoCo.
+
+    ``tendons`` adds fixed tendons ``{name: {joint: coefficient}}`` with zero armature (the rotors of a coupled
+    transmission, :func:`elastic_sim.torque_runners.rotor_tendons`); ``None`` or empty keeps the plain import.
+    """
     with _materialized_mujoco_urdf(asset, elastic_transmissions) as (urdf_path, uses_mesh_proxies):
-        model = mujoco.MjModel.from_xml_path(str(urdf_path))
+        if tendons:
+            spec = mujoco.MjSpec.from_file(str(urdf_path))
+            for name, row in tendons.items():
+                tendon = spec.add_tendon(name=name)
+                for joint, coefficient in row.items():
+                    tendon.wrap_joint(joint, float(coefficient))
+            model = spec.compile()
+        else:
+            model = mujoco.MjModel.from_xml_path(str(urdf_path))
     model.opt.timestep = time_step
     model.opt.gravity[:] = asset.gravity
     _apply_body_overrides(model, mujoco, body_overrides or {})
