@@ -36,16 +36,169 @@ Round 6 (`R6_00` Sec 5) adds a fourth, and changes how two are specified:
 * the nonlinear spring's knees can be given **in torque**, as a datasheet
   does, and are converted per robot with that robot's sampled stiffness;
 * the torque ripple's order can differ per joint (FMRR's two screw leads).
+
+Two more, first built for the plan4ari-dynid-bench plant ladders (rungs R8, R9;
+until then injected at run time by that repository's ``erd_build_variant.py``):
+
+* **gear backlash** -- a symmetric dead-zone of total width ``w`` inside the
+  spring: it works on ``sign(e) max(|e| - w/2, 0)``
+  (``plant_extras.backlash``);
+* **LuGre link friction** -- the dynamic, bristle-state law in place of the
+  static viscous + tanh Coulomb one, with the same coefficients as its sliding
+  limit (``plant_extras.link_friction.law: lugre``).
+
+Both can record their internal states (``backlash_eff``/``backlash_gap``,
+``lugre_z``/``lugre_F``) as extra columns of the bag, one per joint
+(``plant_extras.log_states``), for privileged training.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any
+import functools
+from dataclasses import dataclass, field
+from typing import Any, Callable, Mapping
 
 import numpy as np
 
 from .identification import COULOMB_EPSILON, FrictionModel
+
+
+#: LuGre shape parameters: Stribeck ratio ``fs = Fs / Fc``, Stribeck velocity ``vs`` [rad/s], pre-sliding
+#: bristle range ``zss`` [rad] and bristle damping time ``tb = sigma1 / sigma0`` [s].
+LUGRE_DEFAULTS = dict(fs=1.5, vs=0.01, zss=1e-4, tb=2e-4)
+#: The step a LuGre law integrates with when no rollout has set one.
+LUGRE_FALLBACK_STEP = 2.5e-4
+
+
+def lugre_step(z, v, Fc, s2, h, fs=1.5, vs=0.01, zss=1e-4, tb=2e-4):
+    """Advance the per-joint LuGre friction law by one physics step ``h``.
+
+    Continuous time::
+
+        g(v)  = Fc + (Fs - Fc) exp(-(v / vs)^2),    Fs = fs Fc
+        dz/dt = v - sigma0 |v| z / g(v),            sigma0 = Fs / zss
+        F     = sigma0 z + sigma1 dz/dt + s2 v,     sigma1 = sigma0 tb
+
+    With ``v`` held over the step the ``z`` equation is linear and is solved in
+    closed form (stable for any ``h``): ``z_new = z_ss + (z - z_ss)
+    exp(-sigma0 |v| h / g(v))``, ``z_ss = sign(v) g(v) / sigma0``.  Returns
+    ``(z_new, F)``, ``F`` resisting ``v`` (the plant applies ``-F``).
+    """
+    v = np.asarray(v, dtype=float)
+    Fs = fs * Fc
+    s0 = Fs / zss
+    s1 = s0 * tb
+    g = Fc + (Fs - Fc) * np.exp(-(v / vs) ** 2) + 1e-12
+    z_ss = np.sign(v) * g / s0
+    zn = z_ss + (z - z_ss) * np.exp(-s0 * np.abs(v) / g * h)
+    F = s0 * zn + s1 * (zn - z) / h + s2 * v
+    return zn, F
+
+
+def deadzone(e, width):
+    """Symmetric gear-backlash dead-zone of total width ``width`` [rad] applied to the deflection ``e``."""
+    e = np.asarray(e, dtype=float)
+    return np.sign(e) * np.maximum(np.abs(e) - 0.5 * np.asarray(width, dtype=float), 0.0)
+
+
+def backlash_gap(e, width):
+    """``1.0`` where ``|e| < width / 2`` (teeth out of contact), else ``0.0``."""
+    return (np.abs(np.asarray(e, dtype=float)) < 0.5 * np.asarray(width, dtype=float)).astype(float)
+
+
+@dataclass(frozen=True)
+class LuGre:
+    """The LuGre link-friction law's shape; its ``Fc`` and ``s2`` are the link friction's Coulomb and viscous."""
+
+    fs: float = LUGRE_DEFAULTS["fs"]
+    vs: float = LUGRE_DEFAULTS["vs"]
+    zss: float = LUGRE_DEFAULTS["zss"]
+    tb: float = LUGRE_DEFAULTS["tb"]
+
+    def __post_init__(self) -> None:
+        for name in ("fs", "vs", "zss", "tb"):
+            if not float(getattr(self, name)) > 0.0:
+                raise ValueError(f"plant_extras.link_friction.lugre.{name} must be positive")
+            object.__setattr__(self, name, float(getattr(self, name)))
+
+    def params(self) -> dict[str, float]:
+        return {"fs": self.fs, "vs": self.vs, "zss": self.zss, "tb": self.tb}
+
+
+class StateLog:
+    """Per-physics-step plant states of one rollout, recorded only between ``start()`` and ``stop()``."""
+
+    def __init__(self) -> None:
+        self.active, self.rows = False, {}
+
+    def start(self) -> None:
+        self.active, self.rows = True, {}
+
+    def record(self, key: str, value: Any) -> None:
+        if self.active:
+            self.rows.setdefault(key, []).append(np.array(value, dtype=float, copy=True).reshape(-1))
+
+    def stop(self) -> dict[str, np.ndarray]:
+        out = {k: np.vstack(v) for k, v in self.rows.items()}
+        self.active, self.rows = False, {}
+        return out
+
+
+class RolloutState:
+    """What a dynamic plant effect carries from one physics step to the next within one rollout.
+
+    Mutable, inside the frozen :class:`PlantExtras` (and shared by its
+    :meth:`PlantExtras.for_rigid` copy): the LuGre bristle state ``z``, the
+    physics step it integrates with, and the state log.  Reset by
+    :meth:`PlantExtras.begin_rollout`.
+    """
+
+    def __init__(self) -> None:
+        self.z: np.ndarray | None = None
+        self.h: float | None = None
+        self.log = StateLog()
+
+
+def attach_states(result: dict, states: Mapping[str, np.ndarray], warn: Callable[[str], Any] = print) -> dict:
+    """Store the logged states in ``result['plant_states']`` when their record count matches ``result['time']``.
+
+    A state recorded a different number of times than there are samples (a
+    law evaluated twice per step) is dropped with a warning, not misaligned.
+    """
+    n = len(np.asarray(result["time"]))
+    keep = {}
+    for key, value in states.items():
+        if len(value) == n:
+            keep[key] = value
+        else:
+            warn(f"plant states: {key} has {len(value)} records for {n} samples, not logged")
+    result["plant_states"] = keep
+    return result
+
+
+def state_columns(frame: Any, result: Mapping[str, Any]) -> Any:
+    """Append ``result['plant_states']`` to a bag frame as ``<state><joint>``, resampled on ``frame['t']``.
+
+    Continuous states are interpolated linearly; the binary ``*_gap`` ones take
+    the nearest sample, so they stay exactly 0 or 1.
+    """
+    states = result.get("plant_states") or {}
+    if not states:
+        return frame
+    t = np.asarray(frame["t"], dtype=float)
+    time = np.asarray(result["time"], dtype=float)
+    new = {}
+    for key, value in states.items():
+        for i in range(value.shape[1]):
+            if key.endswith("_gap"):
+                j = np.clip(np.searchsorted(time, t), 1, len(time) - 1)
+                j -= (t - time[j - 1]) < (time[j] - t)
+                new[f"{key}{i}"] = value[j, i]
+            else:
+                new[f"{key}{i}"] = np.interp(t, time, value[:, i])
+    for column, values in new.items():
+        frame[column] = values
+    return frame
 
 
 @dataclass(frozen=True)
@@ -72,8 +225,15 @@ class StiffnessNonlinearity:
 
     breakpoints: tuple = ()
     factors: tuple = (1.0,)
+    #: Gear backlash: total dead-zone width [rad], one shared value or one per
+    #: joint; empty for none.  The curve then works on the dead-zoned deflection.
+    backlash: tuple = ()
 
     def __post_init__(self) -> None:
+        backlash = tuple(float(v) for v in np.atleast_1d(np.asarray(self.backlash, dtype=float)))
+        if any(v < 0.0 for v in backlash):
+            raise ValueError("plant_extras.backlash.width must be non-negative")
+        object.__setattr__(self, "backlash", backlash)
         breakpoints = _rows(self.breakpoints)
         factors = _rows(self.factors)
         per_joint = isinstance(breakpoints[0], tuple) if breakpoints else False
@@ -137,8 +297,15 @@ class StiffnessNonlinearity:
 
     @property
     def is_linear(self) -> bool:
+        if self.backlash:
+            return False
         factors = np.asarray(self.factors, dtype=float)
         return not self.breakpoints or bool(np.all(factors == 1.0))
+
+    def backlash_width(self, deflection: np.ndarray) -> Any:
+        """The dead-zone width for ``deflection``: the shared scalar, or one per joint."""
+        width = np.asarray(self.backlash, dtype=float)
+        return np.broadcast_to(width, np.shape(deflection)[-1:]) if width.size > 1 else width[0]
 
     @property
     def max_factor(self) -> float:
@@ -158,8 +325,11 @@ class StiffnessNonlinearity:
         Returns the restoring torque as a function of the deflection with the
         same sign convention as the linear ``stiffness * deflection`` it
         replaces, so a caller can take the difference and apply it as a
-        correction on top of a simulator's own linear joint stiffness.
+        correction on top of a simulator's own linear joint stiffness.  With
+        backlash the curve works on the dead-zoned deflection.
         """
+        if self.backlash:
+            deflection = deadzone(deflection, self.backlash_width(deflection))
         deflection = np.asarray(deflection, dtype=float)
         stiffness = np.broadcast_to(np.asarray(stiffness, dtype=float), deflection.shape)
         magnitude = np.abs(deflection)
@@ -376,6 +546,12 @@ class PlantExtras:
     torque_ripple: TorqueRipple | None = None
     epsilon: float = COULOMB_EPSILON
     transmission_error: TransmissionError | None = None
+    #: ``None``: the static viscous + tanh Coulomb link friction.  A
+    #: :class:`LuGre`: the dynamic law, with ``link_friction``'s coefficients.
+    link_friction_lugre: LuGre | None = None
+    #: Record the backlash and LuGre states per physics step (:func:`state_columns`).
+    log_states: bool = False
+    state: RolloutState = field(default_factory=RolloutState, compare=False, repr=False)
 
     @property
     def is_empty(self) -> bool:
@@ -387,6 +563,27 @@ class PlantExtras:
             and not self.has_transmission_error
         )
 
+    @property
+    def is_dynamic(self) -> bool:
+        """True when a rollout must reset or log this plant's per-step state."""
+        return self.log_states or (self.link_friction_lugre is not None and self.link_friction is not None)
+
+    def begin_rollout(self, time_step: float | None) -> None:
+        """Start one rollout: fresh LuGre state, its step, and the state log if asked for."""
+        self.state.z = None
+        self.state.h = None if time_step is None else float(time_step)
+        if self.log_states:
+            self.state.log.start()
+
+    def end_rollout(self, result: dict, warn: Callable[[str], Any] = print) -> dict:
+        """Finish one rollout: the logged states go into ``result['plant_states']``."""
+        if not self.log_states:
+            return result
+        return attach_states(result, self.state.log.stop(), warn=warn)
+
+    def abort_rollout(self) -> None:
+        if self.log_states:
+            self.state.log.stop()
     @property
     def has_transmission_error(self) -> bool:
         return self.transmission_error is not None and not self.transmission_error.is_empty
@@ -419,12 +616,32 @@ class PlantExtras:
         """
         if self.link_friction is None:
             return np.zeros_like(np.asarray(link_velocity, dtype=float))
+        if self.link_friction_lugre is not None:
+            return self._lugre_torque(link_velocity)
         return -self.link_friction.torque(link_velocity, epsilon=self.epsilon)
+
+    def _lugre_torque(self, link_velocity: np.ndarray) -> np.ndarray:
+        """One LuGre step: advances the bristle state, so call it once per physics step."""
+        v = np.asarray(link_velocity, dtype=float)
+        state = self.state
+        z = state.z if state.z is not None and state.z.shape == v.shape else np.zeros_like(v)
+        zn, F = lugre_step(z, v, self.link_friction.coulomb, self.link_friction.viscous,
+                           state.h or LUGRE_FALLBACK_STEP, **self.link_friction_lugre.params())
+        state.z = zn
+        state.log.record("lugre_z", zn)
+        state.log.record("lugre_F", F)
+        return -F
 
     def link_friction_slope(self, link_velocity: np.ndarray) -> np.ndarray:
         """``d(friction)/d(link velocity)`` >= 0, for the implicit step (`R6_00` Sec 3)."""
         if self.link_friction is None:
             return np.zeros_like(np.asarray(link_velocity, dtype=float))
+        if self.link_friction_lugre is not None:
+            # The bristles' instantaneous viscous plus micro-damping slope, sigma1 + s2.
+            lg = self.link_friction_lugre
+            v = np.asarray(link_velocity, dtype=float)
+            return np.broadcast_to(lg.fs * self.link_friction.coulomb / lg.zss * lg.tb + self.link_friction.viscous,
+                                   v.shape).copy()
         return self.link_friction.slope(link_velocity, epsilon=self.epsilon)
 
     def spring_correction(
@@ -507,7 +724,12 @@ class PlantExtras:
         if self.stiffness_nonlinearity is None or self.stiffness_nonlinearity.is_linear:
             elastic = stiffness * deflection
         else:
-            elastic = self.stiffness_nonlinearity.torque(deflection, stiffness)
+            spring = self.stiffness_nonlinearity
+            if spring.backlash and self.state.log.active:
+                width = spring.backlash_width(deflection)
+                self.state.log.record("backlash_eff", deadzone(deflection, width))
+                self.state.log.record("backlash_gap", backlash_gap(deflection, width))
+            elastic = spring.torque(deflection, stiffness)
         return -(elastic + damping * deflection_rate)
 
     def ripple_torque(self, motor_position: np.ndarray, effort_limit: np.ndarray) -> np.ndarray:
@@ -532,6 +754,12 @@ class PlantExtras:
                 "phase": list(self.torque_ripple.phase),
             },
         }
+        if self.stiffness_nonlinearity is not None and self.stiffness_nonlinearity.backlash:
+            record["backlash"] = list(self.stiffness_nonlinearity.backlash)
+        if self.link_friction_lugre is not None:
+            record["link_friction_lugre"] = self.link_friction_lugre.params()
+        if self.log_states:
+            record["log_states"] = True
         if self.transmission_error is not None:
             record["transmission_error"] = {
                 "amplitude": list(self.transmission_error.amplitude),
@@ -555,3 +783,24 @@ def _jsonable(value: Any) -> Any:
 
 #: A plant with nothing added: what every round-4 config gets.
 NO_EXTRAS = PlantExtras()
+
+
+def plant_rollout(run: Callable[..., dict]) -> Callable[..., dict]:
+    """Wrap a runner so a dynamic plant (LuGre, logged states) starts fresh and hands back its states.
+
+    The runner's ``extras`` and ``time_step`` keywords say which plant and
+    which physics step; a static plant passes through untouched.
+    """
+    @functools.wraps(run)
+    def wrapper(*args: Any, **kwargs: Any) -> dict:
+        extras = kwargs.get("extras")
+        if extras is None or not extras.is_dynamic:
+            return run(*args, **kwargs)
+        extras.begin_rollout(kwargs.get("time_step"))
+        try:
+            result = run(*args, **kwargs)
+        except BaseException:
+            extras.abort_rollout()
+            raise
+        return extras.end_rollout(result)
+    return wrapper

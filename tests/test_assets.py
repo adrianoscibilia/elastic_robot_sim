@@ -87,3 +87,20 @@ def test_repository_assets_are_discoverable_and_resource_complete():
         assert asset.gravity == (0.0, 0.0, -9.81)
         assert asset.self_collisions
         assert all(path.is_file() for path in asset.validate_resources())
+
+
+def test_extra_asset_directories_from_the_environment(tmp_path, monkeypatch):
+    extra = tmp_path / "private" / "test_arm"
+    extra.mkdir(parents=True)
+    (extra / "test_arm.urdf").write_text(_URDF)
+    (extra / "asset.yaml").write_text("name: test_arm_private\nurdf: test_arm.urdf\nactive_joints: [joint_1]\n")
+    monkeypatch.delenv("ELASTIC_SIM_ASSET_DIRS", raising=False)
+    built_in = AssetRegistry.for_repository()
+    assert "test_arm_private" not in built_in.available()
+    monkeypatch.setenv("ELASTIC_SIM_ASSET_DIRS", os.pathsep.join([str(tmp_path / "private"), ""]))
+    registry = AssetRegistry.for_repository()
+    assert registry.spec_directories == built_in.spec_directories + ((tmp_path / "private").resolve(),)
+    assert registry.load("test_arm_private").urdf_path == (extra / "test_arm.urdf").resolve()
+    monkeypatch.setenv("ELASTIC_SIM_ASSET_DIRS", str(_REPO / "assets" / "robots"))
+    with pytest.raises(ValueError, match="Duplicate asset name"):
+        AssetRegistry.for_repository().available()

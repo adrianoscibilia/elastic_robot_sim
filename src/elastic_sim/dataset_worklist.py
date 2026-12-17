@@ -209,6 +209,11 @@ def plant_extras_for_bag(
             np.asarray(sampling.stiffness_factors, dtype=float), knees,
             _per_joint(stiffness, n_dof, "stiffness"),
         )
+    if sampling.backlash_width:
+        if nonlinearity is not None:
+            nonlinearity = replace(nonlinearity, backlash=tuple(sampling.backlash_width))
+        elif stiffness is not None:
+            nonlinearity = StiffnessNonlinearity(backlash=tuple(sampling.backlash_width))
     ripple = None
     if sampling.ripple_amplitude:
         ripple = TorqueRipple(amplitude=float(sampling.ripple_amplitude), order=sampling.ripple_order)
@@ -238,6 +243,8 @@ def plant_extras_for_bag(
     return PlantExtras(
         link_friction=link_friction, stiffness_nonlinearity=nonlinearity, torque_ripple=ripple,
         transmission_error=transmission_error,
+        link_friction_lugre=sampling.link_friction_lugre if link_friction is not None else None,
+        log_states=sampling.logs_states,
     )
 
 

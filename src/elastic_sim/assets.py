@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
+import os
 import re
 from pathlib import Path
 from typing import Any, Iterable
@@ -249,6 +250,10 @@ def load_asset_spec(path: str | Path) -> AssetSpec:
     )
 
 
+#: Environment variable listing further asset registries (see :meth:`AssetRegistry.for_repository`).
+ASSET_DIRS_ENV = "ELASTIC_SIM_ASSET_DIRS"
+
+
 class AssetRegistry:
     """A small filesystem registry for config-only robot definitions."""
 
@@ -257,6 +262,18 @@ class AssetRegistry:
 
     @classmethod
     def for_repository(cls, repository_root: str | Path | None = None) -> "AssetRegistry":
+        """The repository's ``assets/robots``, then every directory in ``$ELASTIC_SIM_ASSET_DIRS``.
+
+        ``ELASTIC_SIM_ASSET_DIRS`` is a path list (``:``-separated, ``;`` on
+        Windows) of further registries searched after the built-in one, e.g. a
+        private assets checkout.  An asset name found twice is an error.
+        """
+        registry = cls._repository_registry(repository_root)
+        extra = tuple(item for item in os.environ.get(ASSET_DIRS_ENV, "").split(os.pathsep) if item.strip())
+        return cls(registry.spec_directories + tuple(Path(item) for item in extra)) if extra else registry
+
+    @classmethod
+    def _repository_registry(cls, repository_root: str | Path | None = None) -> "AssetRegistry":
         if repository_root is not None:
             root = Path(repository_root).expanduser().resolve()
             return cls((root / "assets" / "robots",))

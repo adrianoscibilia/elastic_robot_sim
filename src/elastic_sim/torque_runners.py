@@ -30,6 +30,7 @@ import numpy as np
 from .assets import AssetSpec
 from .identification import COULOMB_EPSILON, FrictionModel
 from .materialized import MaterializedTrajectory
+from .plant_extras import plant_rollout
 
 if TYPE_CHECKING:  # pragma: no cover - import kept out of the runtime path
     from .plant_extras import PlantExtras
@@ -474,6 +475,7 @@ def _sample(instrument: Any, q: np.ndarray, dq: np.ndarray) -> tuple[np.ndarray,
     return instrument.sample(q, dq)
 
 
+@plant_rollout
 def run_mujoco_torque(
     asset: AssetSpec,
     trajectory: MaterializedTrajectory,
@@ -705,6 +707,7 @@ def disable_mujoco_contacts(model: Any) -> None:
 # Newton
 # ---------------------------------------------------------------------------
 
+@plant_rollout
 def run_newton_torque(
     asset: AssetSpec,
     trajectory: MaterializedTrajectory,
@@ -1212,6 +1215,7 @@ class SeaMotorController:
         return TorqueCommand(total=total, feedforward=feedforward, feedback=total - feedforward)
 
 
+@plant_rollout
 def run_mujoco_elastic_torque(
     asset: AssetSpec,
     trajectory: MaterializedTrajectory,
@@ -1453,6 +1457,7 @@ def _set_elastic_initial_state(mujoco: Any, model: Any, data: Any, state: Initia
         data.qvel[indices["elastic_dof"]] = np.asarray(state.dq_link, dtype=float) - dq_motor
 
 
+@plant_rollout
 def run_newton_elastic_torque(
     asset: AssetSpec,
     trajectory: MaterializedTrajectory,

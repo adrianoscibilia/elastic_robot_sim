@@ -216,6 +216,12 @@ class ControllerSpec:
     setpoint_delay: int = 1
     #: The drive's velocity low-pass, as a fraction of its rate (`R6_04` A-4).
     velocity_cutoff_fraction: float = 0.1
+    #: Accept a ``schema_version: 3`` build whose controller is not the
+    #: model-free ``pd`` (an industrial drive's ``pd_gravity``).  Only the
+    #: config check is lifted: gate 1 (zero feedforward share) still refuses
+    #: the file, so such a build needs ``--refusal-ok`` and is written as
+    #: ``<stem>.refused.parquet``.
+    allow_feedforward: bool = False
 
     def __post_init__(self) -> None:
         if self.location not in LOCATIONS:

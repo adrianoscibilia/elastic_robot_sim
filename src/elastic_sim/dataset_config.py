@@ -19,6 +19,7 @@ import numpy as np
 
 from .backend_comparison import ComparisonThresholds
 from .controllers import ControllerSpec, IntegralSpec, NominalModelSpec, VelocityLoopSpec
+from .plant_extras import LuGre
 from .excitation import FourierExcitationConfig
 from .identification import FrictionModel
 from .measurement import DQ_SOURCES, ChannelNoise, MeasurementModel, NoiseModel
@@ -715,6 +716,14 @@ class PlantExtrasSampling:
     #: ``explicit`` (rounds 4-5) or ``implicit`` (`R6_00` Sec 3; see
     #: ``torque_runners._ImplicitLinkFriction``).  Same law, same magnitudes.
     link_friction_integration: str = "explicit"
+    #: ``static`` (viscous + tanh Coulomb) or ``lugre`` (:class:`LuGre`, with
+    #: the same coefficients as its sliding limit and ``link_friction_lugre``'s shape).
+    link_friction_law: str = "static"
+    link_friction_lugre: LuGre | None = None
+    #: Gear backlash: total dead-zone width [rad] inside the spring, shared or per joint.
+    backlash_width: tuple[float, ...] = ()
+    #: Write the backlash / LuGre states as bag columns; ``None``: whenever either is on.
+    log_states: bool | None = None
 
     def __post_init__(self) -> None:
         if self.link_friction_tier not in LINK_FRICTION_TIERS:
@@ -749,6 +758,11 @@ class PlantExtrasSampling:
                 "plant_extras.stiffness_nonlinearity needs both breakpoints and factors "
                 "(factors one longer than breakpoints)"
             )
+        if self.link_friction_law not in LINK_FRICTION_LAWS:
+            raise ValueError(f"plant_extras.link_friction.law must be one of {LINK_FRICTION_LAWS}, "
+                             f"got {self.link_friction_law!r}")
+        if any(float(v) < 0.0 for v in self.backlash_width):
+            raise ValueError("plant_extras.backlash.width must be non-negative")
         if self.link_friction_integration not in ("explicit", "implicit"):
             raise ValueError("plant_extras.link_friction.integration must be 'explicit' or 'implicit'")
         if any(float(v) < 0.0 for v in self.transmission_error_amplitude):
@@ -794,8 +808,14 @@ class PlantExtrasSampling:
     def is_empty(self) -> bool:
         return not (
             self.has_link_friction or self.has_nonlinear_spring or self.ripple_amplitude
-            or self.has_transmission_error
+            or self.has_transmission_error or self.backlash_width
         )
+
+    @property
+    def logs_states(self) -> bool:
+        if self.log_states is not None:
+            return bool(self.log_states)
+        return bool(self.backlash_width) or (self.link_friction_law == "lugre" and self.has_link_friction)
 
 
 @dataclass(frozen=True)
@@ -1060,7 +1080,7 @@ _SIMULATION_KEYS = {
 
 
 _CONTROLLER_KEYS = {"mode", "randomize", "nominal", "velocity_loop", "gain_sizing", "loop", "integral",
-                    "location", "drive"}
+                    "location", "drive", "allow_feedforward"}
 
 
 _NOMINAL_KEYS = {"knows_payload", "friction_scale", "rotor_inertia_scale", "inertia_scale"}
@@ -1075,10 +1095,14 @@ _MEASUREMENT_KEYS = {
 }
 
 
-_PLANT_EXTRAS_KEYS = {"link_friction", "stiffness_nonlinearity", "torque_ripple", "transmission_error"}
+_PLANT_EXTRAS_KEYS = {"link_friction", "stiffness_nonlinearity", "torque_ripple", "transmission_error", "backlash",
+                      "log_states"}
 
 
-_LINK_FRICTION_KEYS = {"tier", "viscous", "coulomb", "provenance", "integration"}
+_LINK_FRICTION_KEYS = {"tier", "viscous", "coulomb", "provenance", "integration", "law", "lugre"}
+_BACKLASH_KEYS = {"width", "provenance"}
+_LUGRE_KEYS = {"fs", "vs", "zss", "tb"}
+LINK_FRICTION_LAWS = ("static", "lugre")
 
 
 _STIFFNESS_NONLINEARITY_KEYS = {
@@ -1174,6 +1198,7 @@ def _controller_spec(controller_cfg: Mapping[str, Any]) -> ControllerSpec:
         drive_bound=str((controller_cfg.get("drive") or {}).get("bound", "rotor")),
         setpoint_delay=int((controller_cfg.get("drive") or {}).get("setpoint_delay", 1)),
         velocity_cutoff_fraction=float((controller_cfg.get("drive") or {}).get("velocity_cutoff_fraction", 0.1)),
+        allow_feedforward=bool(controller_cfg.get("allow_feedforward", False)),
     )
 
 
@@ -1233,6 +1258,11 @@ def _plant_extras_sampling(extras_cfg: Mapping[str, Any], *, round6: bool = Fals
         transmission_error_amplitude_n_factor=tuple(float(v) for v in error_cfg.get("amplitude_n_factor", (0.0, 0.0))),
         transmission_error_justification=str(error_cfg.get("justification", "")),
         link_friction_integration=str(friction_cfg.get("integration", "implicit" if round6 else "explicit")),
+        link_friction_law=str(friction_cfg.get("law", "static")),
+        link_friction_lugre=(LuGre(**{k: float(v) for k, v in (friction_cfg.get("lugre") or {}).items()})
+                             if str(friction_cfg.get("law", "static")) == "lugre" else None),
+        backlash_width=tuple(float(v) for v in np.atleast_1d((extras_cfg.get("backlash") or {}).get("width", []) or [])),
+        log_states=None if extras_cfg.get("log_states") is None else bool(extras_cfg["log_states"]),
     )
 
 
@@ -1386,6 +1416,9 @@ def load_config(path: str | Path, *, check_bounds: bool = True) -> DatasetConfig
                 "simulation.plant_extras.torque_ripple", source)
     _check_keys(extras_cfg.get("transmission_error", {}) or {}, _TRANSMISSION_ERROR_KEYS,
                 "simulation.plant_extras.transmission_error", source)
+    _check_keys(extras_cfg.get("backlash", {}) or {}, _BACKLASH_KEYS, "simulation.plant_extras.backlash", source)
+    _check_keys((extras_cfg.get("link_friction", {}) or {}).get("lugre", {}) or {}, _LUGRE_KEYS,
+                "simulation.plant_extras.link_friction.lugre", source)
     motor_friction_cfg = sim_cfg.get("motor_friction")
     if motor_friction_cfg is not None:
         _check_keys(motor_friction_cfg, _MOTOR_FRICTION_KEYS, "simulation.motor_friction", source)
@@ -1673,7 +1706,7 @@ def require_round6(config: DatasetConfig, *, source: Any = "config") -> None:
             f"the consumer's Savitzky-Golay derivative at {policy['sample_rate_hz']:g} Hz "
             "(probe_resolvable: false)"
         )
-    if config.controller.mode != "pd":
+    if config.controller.mode != "pd" and not config.controller.allow_feedforward:
         errors.append(f"simulation.controller.mode is {config.controller.mode!r}; round 6 production is 'pd'")
     if config.controller.location == "bus" and config.controller.gain_sizing != "motor_inertia":
         errors.append("simulation.controller.gain_sizing must be 'motor_inertia' on the bus (Sec 2.2)")
