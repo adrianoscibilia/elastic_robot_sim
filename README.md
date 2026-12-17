@@ -119,6 +119,8 @@ scripts/report_parameter_bounds.py, run_range_sensitivity.py, sweep_ft_payload.p
 scripts/compose_scene_urdf.py      mount an asset on a table as a new scene asset
 scripts/round5_weekend.sh, launch_helpers.py  unattended launcher
 src/elastic_sim/                   the package; see docs/MODULES.md
+src/elastic_sim/npeval/            torch-free evaluation of dynamic_model_nn checkpoints (numpy Parquet/.pt readers)
+tools/stage1_rigid_dataset.py, stage2_friction_dataset.py  r9 rows with a rigid (+ friction) target: staged identification tests
 tests/                             live test suite (`-m slow` for the physics tests)
 legacy/                            archived sim2real/calibration code, see legacy/README.md
 ```
