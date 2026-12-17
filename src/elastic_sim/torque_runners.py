@@ -1358,11 +1358,11 @@ def run_mujoco_elastic_torque(
         if transmission_error:
             tau_spring = extras.spring_torque(
                 elastic_q, elastic_dq, transmission.stiffness, transmission.damping,
-                motor_position=motor_q, motor_velocity=motor_dq,
+                motor_position=motor_q, motor_velocity=motor_dq, record_states=True,
             )
         else:
             tau_spring = extras.spring_torque(
-                elastic_q, elastic_dq, transmission.stiffness, transmission.damping,
+                elastic_q, elastic_dq, transmission.stiffness, transmission.damping, record_states=True,
             )
         if index % control_decimation == 0:
             # See run_mujoco_torque: the friction subtraction must be held
@@ -1596,11 +1596,11 @@ def run_newton_elastic_torque(
         if transmission_error:
             tau_spring = extras.spring_torque(
                 elastic_q, elastic_dq, transmission.stiffness, transmission.damping,
-                motor_position=motor_q, motor_velocity=motor_dq,
+                motor_position=motor_q, motor_velocity=motor_dq, record_states=True,
             )
         else:
             tau_spring = extras.spring_torque(
-                elastic_q, elastic_dq, transmission.stiffness, transmission.damping,
+                elastic_q, elastic_dq, transmission.stiffness, transmission.damping, record_states=True,
             )
         if index % control_decimation == 0:
             # See run_mujoco_torque: hold the friction subtraction with the

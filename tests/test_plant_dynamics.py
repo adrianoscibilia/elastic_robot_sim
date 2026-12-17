@@ -21,7 +21,7 @@ from elastic_sim.dataset_config import load_config  # noqa: E402
 from elastic_sim.dataset_worklist import plant_extras_for_bag  # noqa: E402
 from elastic_sim.identification import FrictionModel  # noqa: E402
 from elastic_sim.plant_extras import (  # noqa: E402
-    LuGre, PlantExtras, StiffnessNonlinearity, attach_states, backlash_gap, deadzone, lugre_step, plant_rollout,
+    LuGre, PlantExtras, StiffnessNonlinearity, TransmissionError, attach_states, backlash_gap, deadzone, lugre_step, plant_rollout,
     state_columns,
 )
 
@@ -52,6 +52,26 @@ def test_backlash_bends_the_spring_curve():
     np.testing.assert_allclose(per_joint.torque(np.full(3, 4e-4), np.ones(3)), [4e-4, 2e-4, 0.0])
 
 
+def test_backlash_logged_once_per_step_with_a_transmission_error():
+    # With a transmission error the spring is evaluated twice per physics step:
+    # the runners' label call and spring_forces.  Only the label is recorded.
+    extras = PlantExtras(stiffness_nonlinearity=StiffnessNonlinearity(backlash=(4e-4,)),
+                         transmission_error=TransmissionError(amplitude=(1e-4,), order=(2.0,), phase=(0.0,)),
+                         log_states=True)
+    stiffness, damping, zeros = np.ones(2), np.zeros(2), np.zeros(2)
+    extras.begin_rollout(1e-3)
+    for k in range(5):
+        e, theta = np.array([k * 2e-4, -3e-4]), np.array([0.1 * k, 0.2])
+        extras.spring_torque(e, zeros, stiffness, damping, motor_position=theta, motor_velocity=zeros,
+                             record_states=True)
+        extras.spring_forces(e, zeros, theta, zeros, stiffness, damping)
+    messages = []
+    result = extras.end_rollout({"time": np.arange(5) * 1e-3}, warn=messages.append)
+    assert messages == []
+    assert sorted(result["plant_states"]) == ["backlash_eff", "backlash_gap"]
+    assert result["plant_states"]["backlash_gap"].shape == (5, 2)
+
+
 def test_rollout_logs_states_and_resets_lugre():
     extras = PlantExtras(link_friction=FrictionModel(np.full(2, 0.1), np.full(2, 2.0)),
                          stiffness_nonlinearity=StiffnessNonlinearity(backlash=(4e-4,)),
@@ -63,7 +83,8 @@ def test_rollout_logs_states_and_resets_lugre():
         seen.append(extras.state.z)
         for k in range(4):
             extras.link_friction_torque(np.array([0.5, -0.5]))
-            extras.spring_torque(np.array([k * 1e-4, -3e-4]), np.zeros(2), np.ones(2), np.zeros(2))
+            extras.spring_torque(np.array([k * 1e-4, -3e-4]), np.zeros(2), np.ones(2), np.zeros(2),
+                                 record_states=True)
         return {"time": np.arange(4) * time_step}
 
     first = run(extras=extras, time_step=1e-3)

@@ -717,7 +717,7 @@ NJ110 and N-220 rungs), which until December 2026 injected them at run time
 |---|---|
 | `simulation.plant_extras.backlash: {width: w}` | gear backlash: the spring works on `sign(e) max(|e| - w/2, 0)`; `w` [rad] is the total dead zone, one value or one per joint |
 | `simulation.plant_extras.link_friction.law: lugre` | LuGre link friction (`plant_extras.LuGre`, exact step, bristle state reset per rollout) instead of viscous + tanh Coulomb; the `viscous`/`coulomb` coefficients are its sliding limit; shape `lugre: {fs, vs, zss, tb}`, defaults `1.5, 0.01 rad/s, 1e-4 rad, 2e-4 s` |
-| `simulation.plant_extras.log_states` | write `lugre_z<j>`, `lugre_F<j>`, `backlash_eff<j>`, `backlash_gap<j>` into the bags; default on whenever backlash or LuGre is. A state recorded more than once per physics step is dropped with a warning (the backlash states, with a transmission error in the spring) |
+| `simulation.plant_extras.log_states` | write `lugre_z<j>`, `lugre_F<j>`, `backlash_eff<j>`, `backlash_gap<j>` into the bags; default on whenever backlash or LuGre is. The backlash states are recorded once per physics step, from the label call, also with a transmission error in the spring; a state whose record count does not match the samples is dropped with a warning, never misaligned |
 | `simulation.controller.allow_feedforward: true` | admits a controller other than the model-free `pd` (`pd_gravity`, `nominal_ct`) past the schema-3 check. Gate 1 still refuses the file: build with `--refusal-ok`, output `<stem>.refused.parquet` |
 | `ELASTIC_SIM_ASSET_DIRS` (environment) | further asset registries searched after `assets/robots` (path list) |
 

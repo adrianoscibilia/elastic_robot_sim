@@ -702,6 +702,7 @@ class PlantExtras:
         self, deflection: np.ndarray, deflection_rate: np.ndarray,
         stiffness: np.ndarray, damping: np.ndarray,
         *, motor_position: np.ndarray | None = None, motor_velocity: np.ndarray | None = None,
+        record_states: bool = False,
     ) -> np.ndarray:
         """The full link-side torque ``tau_s``, nonlinear spring included.
 
@@ -709,6 +710,12 @@ class PlantExtras:
         ``-(k e + d edot)`` is no longer what the joint transmits, so the
         runners must record this instead.  With a transmission error the
         spring acts on ``e - err(theta)`` and needs the motor state.
+
+        ``record_states`` marks the one call per physics step that writes the
+        backlash states to the log (the runners' label call).  Other callers
+        -- :meth:`spring_forces`, which evaluates the spring a second time per
+        step with a transmission error, and the initial equilibrium -- leave it
+        off, so the log holds exactly one record per sample.
         """
         deflection = np.asarray(deflection, dtype=float)
         deflection_rate = np.asarray(deflection_rate, dtype=float)
@@ -725,7 +732,7 @@ class PlantExtras:
             elastic = stiffness * deflection
         else:
             spring = self.stiffness_nonlinearity
-            if spring.backlash and self.state.log.active:
+            if record_states and spring.backlash and self.state.log.active:
                 width = spring.backlash_width(deflection)
                 self.state.log.record("backlash_eff", deadzone(deflection, width))
                 self.state.log.record("backlash_gap", backlash_gap(deflection, width))
