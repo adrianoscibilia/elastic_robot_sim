@@ -20,8 +20,15 @@ config asks for them.
 ## Install
 
 ```bash
+git clone --recurse-submodules <url>   # or, in an existing clone: git submodule update --init
 uv sync                 # add --group dev for pytest
 ```
+
+The robot descriptions under `assets/robots/` are a git submodule: the
+private [`plan4ari-robot-assets`](https://github.com/CNR-STIIMA-IRAS/plan4ari-robot-assets)
+repository, shared with `plan4ari-dynid-bench`. This repository pins one
+commit of it; to change an asset, commit and push in the submodule, then
+commit the new pin here.
 
 MuJoCo runs on a CPU. Newton needs a CUDA GPU and is used only by
 `scripts/audit_backends.py`.
@@ -109,7 +116,7 @@ every prior comes from.
 
 ```text
 config/identification/*.yaml       dataset configurations (one per platform/round)
-assets/robots/                     robot descriptions and derived scene assets
+assets/robots/                     robot descriptions (submodule: plan4ari-robot-assets)
 scripts/diagnose_controller_modes.py  matched per-mode builds + Q-C diagnostics (production)
 scripts/generate_identification_dataset.py  one build at the config's settings
 scripts/run_identification_simulation.py    one rollout, viewer and diagnostics, no output

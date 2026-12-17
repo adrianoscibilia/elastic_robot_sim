@@ -1,8 +1,10 @@
 # Robot assets
 
-Robot descriptions are stored under `assets/robots/`. An asset definition supplies the URDF, the active-joint order, optional base pose, gravity, collision policy, and mesh/package-path metadata. The same definition is used by trajectory generation, Newton, MuJoCo, and experiment validation.
+Robot descriptions are stored under `assets/robots/`, a git submodule of the private [`plan4ari-robot-assets`](https://github.com/CNR-STIIMA-IRAS/plan4ari-robot-assets) repository shared with `plan4ari-dynid-bench` (its README lists every asset and where it came from). Run `git submodule update --init` after cloning. An asset definition supplies the URDF, the active-joint order, optional base pose, gravity, collision policy, and mesh/package-path metadata. The same definition is used by trajectory generation, Newton, MuJoCo, and experiment validation.
 
-## Bundled assets
+## Assets used by this repository's configs
+
+The submodule also carries the COMAU N220/NJ110 and the heavy-payload iiwa assets of the `plan4ari-dynid-bench` sim ladder.
 
 | Registry name | Description | Notes |
 |---|---|---|

@@ -1,0 +1,3 @@
+[submodule "assets/robots"]
+	path = assets/robots
+	url = https://github.com/CNR-STIIMA-IRAS/plan4ari-robot-assets.git
