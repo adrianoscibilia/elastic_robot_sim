@@ -209,6 +209,7 @@ __marimo__/
 
 data
 figures
+runs/
 MUJOCO_LOG.TXT
 
 # ROS 2 real-data stack (workspace_setup.sh): the colcon workspace, its

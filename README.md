@@ -47,6 +47,14 @@ The colcon workspace (`ros2_ws/`) and the recordings (`data/real_robot/`)
 are generated inside the repository and gitignored. Details:
 `src/ros2/README.md`.
 
+No data are kept in git: recordings, datasets and checkpoints live on the
+Plan4ARI SharePoint, under `Data/dynbench/elastic_robot_sim/` with the same
+paths as here (`data/real_robot/...`, `runs/...`). Copy what you need into the
+checkout. The real iiwa runs A and B used by `config/sim2real/`,
+`config/zollo/` and the paper scripts are
+`data/real_robot/kuka_lbr_iiwa_14_r820/20261014/iiwa_{real,fast}_all_01/`
+(in git until 2026-12-18); tests that need them skip when they are absent.
+
 ## The pipeline
 
 ```bash
