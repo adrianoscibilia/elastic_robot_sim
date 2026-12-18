@@ -60,6 +60,13 @@ def test_invalid_active_joint_fails_before_simulator_import(tmp_path: Path):
         spec.resolve_active_joints()
 
 
+def test_registry_skips_a_dataset_config_kept_next_to_its_asset(tmp_path: Path):
+    _write_asset(tmp_path)
+    (tmp_path / "ladder").mkdir()
+    (tmp_path / "ladder" / "rung.yaml").write_text("schema_version: 3\nasset: test_arm\n", encoding="utf-8")
+    assert AssetRegistry((tmp_path,)).available() == {"test_arm": tmp_path / "arm.yaml"}
+
+
 def test_registry_and_transmission_validation_are_generic(tmp_path: Path):
     _write_asset(tmp_path)
     registry = AssetRegistry((tmp_path,))

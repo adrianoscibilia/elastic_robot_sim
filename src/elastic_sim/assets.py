@@ -302,6 +302,8 @@ class AssetRegistry:
             if not directory.is_dir():
                 continue
             for path in sorted((*directory.rglob("*.yaml"), *directory.rglob("*.yml"))):
+                if _uses_an_asset(path):
+                    continue
                 spec = load_asset_spec(path)
                 if spec.name in found:
                     raise ValueError(f"Duplicate asset name {spec.name!r}: {found[spec.name]} and {path}")
@@ -315,6 +317,16 @@ class AssetRegistry:
         except KeyError as exc:
             choices = ", ".join(sorted(available)) or "<none>"
             raise KeyError(f"Unknown asset {name!r}; available: {choices}") from exc
+
+
+def _uses_an_asset(path: Path) -> bool:
+    """True for a dataset config kept next to its asset (``asset: <name>``, e.g. the NJ110 ladder rungs in
+    ``comau_nj110/ladder/``): it names an asset, it is not one, so the registry skips it."""
+    import yaml
+
+    with path.open("r", encoding="utf-8") as handle:
+        raw = yaml.safe_load(handle)
+    return isinstance(raw, dict) and isinstance(raw.get("asset"), str)
 
 
 def expand_simple_xacro_text(xml_text: str) -> str:

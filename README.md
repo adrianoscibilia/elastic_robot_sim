@@ -116,6 +116,8 @@ every prior comes from.
 
 ```text
 config/identification/*.yaml       dataset configurations (one per platform/round)
+config/sim_ladder/*.yaml           plant ladders benchmarked by plan4ari-dynid-bench (README inside)
+assets/robots/comau_*/ladder/      the COMAU NJ110 and N-220 ladder rungs (private: COMAU-derived)
 assets/robots/                     robot descriptions (submodule: plan4ari-robot-assets)
 scripts/diagnose_controller_modes.py  matched per-mode builds + Q-C diagnostics (production)
 scripts/generate_identification_dataset.py  one build at the config's settings
@@ -127,6 +129,7 @@ scripts/compose_scene_urdf.py      mount an asset on a table as a new scene asse
 scripts/round5_weekend.sh, launch_helpers.py  unattended launcher
 src/elastic_sim/                   the package; see docs/MODULES.md
 src/elastic_sim/npeval/            torch-free evaluation of dynamic_model_nn checkpoints (numpy Parquet/.pt readers)
+scripts/nj110_make_config.py       COMAU NJ110 / N-220 ladder configs from iiwa_R6.yaml and the assets
 tools/stage1_rigid_dataset.py, stage2_friction_dataset.py  r9 rows with a rigid (+ friction) target: staged identification tests
 tests/                             live test suite (`-m slow` for the physics tests)
 legacy/                            archived sim2real/calibration code, see legacy/README.md

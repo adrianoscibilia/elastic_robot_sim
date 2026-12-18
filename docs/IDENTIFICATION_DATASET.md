@@ -709,8 +709,9 @@ gain-shift file for `lnn_tau_elastic`, `kalnn_tau_elastic`, `lnn_tau_res`,
 
 ### Plant ladder options: backlash, LuGre, feedforward, extra assets
 
-Added for the plan4ari-dynid-bench plant ladders (rungs R7–R10, the COMAU
-NJ110 and N-220 rungs), which until December 2026 injected them at run time
+Added for the plant ladders benchmarked by plan4ari-dynid-bench (rungs R7–R10,
+the COMAU NJ110 and N-220 rungs; the configs are in `config/sim_ladder/`, the COMAU
+ones in the private `assets/robots/comau_nj110/ladder/` and `assets/robots/comau_n220/ladder/`, see `config/sim_ladder/README.md`), which until December 2026 injected them at run time
 (`tools/erd_build_variant.py` there). Every one is off by default.
 
 | key | effect |
