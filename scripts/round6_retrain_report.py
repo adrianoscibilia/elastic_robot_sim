@@ -8,7 +8,7 @@ Reads one ``scripts/round6_retrain.sh`` run folder:
 * ``eval-<v>-{test,gainshift}.csv``     (``evaluate_on`` on the original production file and its gain-shift twin);
 * ``eval-iiwa_drive-ablation_{off,clean}.csv``.
 
-Writes, under ``--out-dir`` (default ``REFACTOR_SPECS/final_results``):
+Writes, under ``--out-dir`` (default ``$PAPER_ROOT/final_results``, the article repository ``lnn_paper``):
 
 * ``data/model_comparison_retrain.csv``: one row per (variant, class, seed),
   the columns of ``model_comparison_round6.csv`` plus ``seed``, ``selection``,
@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -39,7 +40,7 @@ import pandas as pd
 import yaml
 
 _REPO = Path(__file__).resolve().parents[1]
-DEFAULT_OUT = _REPO / "REFACTOR_SPECS" / "final_results"
+DEFAULT_OUT = Path(os.environ.get("PAPER_ROOT", Path.home() / "Projects" / "lnn_paper")) / "final_results"  # the article repository
 VARIANTS = ("iiwa_drive", "iiwa_bus", "ur10", "fmrr")
 LABELS = {"iiwa_drive": "iiwa (drive)", "iiwa_bus": "iiwa (bus)", "ur10": "UR10 (drive)", "fmrr": "FMRR (drive)"}
 JOINTS = {"iiwa_drive": [f"A{i}" for i in range(1, 8)], "iiwa_bus": [f"A{i}" for i in range(1, 8)],

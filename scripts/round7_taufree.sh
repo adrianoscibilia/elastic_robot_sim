@@ -23,7 +23,7 @@
 #   45-collect-<v>         the seeds' summaries -> chain-<v>-taufree.summary.csv
 #   50-eval-<v>-test       evaluate_on, r7 production file, --split test --exclude-head-s <burn-in>
 #   50-eval-<v>-gainshift  ... and its r7 gain-shift twin
-# then once: 60-report     scripts/round7_taufree_report.py -> REFACTOR_SPECS/final_results/{data,figures}
+# then once: 60-report     scripts/round7_taufree_report.py -> $PAPER_ROOT/final_results/{data,figures} (lnn_paper)
 #
 # Resumable, one run at a time, ticket on heads + tree digest, timeouts from the preflight x 3: launch_lib.sh.
 # launch also applies the 72 h rule (FR_04 Sec 3.5): above 72 h projected at PARALLEL_SEEDS=3 it drops the

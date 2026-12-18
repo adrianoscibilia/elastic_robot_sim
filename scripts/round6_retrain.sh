@@ -19,7 +19,7 @@
 #   45-collect-<v>         the seeds' summaries -> chain-<v>-retrain.summary.csv
 #   50-eval-<v>-test       evaluate_on, ORIGINAL production file, --split test
 #   50-eval-<v>-gainshift  ... and its gain-shift twin (iiwa_drive also -ablation_off, -ablation_clean)
-# then once: 60-report     scripts/round6_retrain_report.py -> REFACTOR_SPECS/final_results/{data,figures}
+# then once: 60-report     scripts/round6_retrain_report.py -> $PAPER_ROOT/final_results/{data,figures} (lnn_paper)
 #
 # Everything is resumable: runs/<id>/<stage>.done is skipped on re-run; `launch`
 # again with the same RUN_ID after a power cut.  A seed that finishes on a later

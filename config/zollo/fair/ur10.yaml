@@ -35,10 +35,10 @@ evaluation:
     real_B: excitation_0
 
 references:
-  lnn_sim: REFACTOR_SPECS/final_results/data/model_comparison_taufree.csv
-  lnn_sim_per_bag: REFACTOR_SPECS/final_results/data/per_bag_errors.csv
-  real_rows: REFACTOR_SPECS/final_results/data/real_zero_shot_rows.csv
-  real_per_bag: REFACTOR_SPECS/final_results/data/real_zero_shot_per_bag.csv
+  lnn_sim: ${PAPER_ROOT}/final_results/data/model_comparison_taufree.csv
+  lnn_sim_per_bag: ${PAPER_ROOT}/final_results/data/per_bag_errors.csv
+  real_rows: ${PAPER_ROOT}/final_results/data/real_zero_shot_rows.csv
+  real_per_bag: ${PAPER_ROOT}/final_results/data/real_zero_shot_per_bag.csv
   lnn_chain: runs/r7-taufree-20261015-1231/chain-ur10-taufree.yaml       # F4 cross-check of the priors
   lnn_eval_test: runs/r7-taufree-20261015-1231/eval-ur10-test.csv        # the test robots' K, zeta ranges
   harness_tolerance: 1.0e-3      # FG3 and FG4 [N m]

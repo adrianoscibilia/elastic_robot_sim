@@ -9,7 +9,7 @@ Reads one ``scripts/round7_taufree.sh`` run folder:
 * ``s1-<v>*.json`` (the S-1 identity checks) and, under ``--data-root``, the r7 contracts;
 * ``reports/round7/budget_<stem>.json`` (the r7 budget, for the elastic content).
 
-Writes, under ``--out-dir`` (default ``REFACTOR_SPECS/final_results``):
+Writes, under ``--out-dir`` (default ``$PAPER_ROOT/final_results``, the article repository ``lnn_paper``):
 
 * ``data/model_comparison_taufree.csv``: one row per (variant, class, seed), the retrain report's columns
   (``rigid`` here is the masked rigid baseline) plus ``tau_input`` (yes/no), ``history``
@@ -34,6 +34,7 @@ import argparse
 import json
 import math
 import sys
+import os
 from pathlib import Path
 
 import numpy as np
@@ -43,7 +44,7 @@ _REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO / "scripts"))
 from round6_retrain_report import JOINTS, LABELS, _by_checkpoint, _joint_values, _ratio, _read, flag_outliers  # noqa: E402
 
-DEFAULT_OUT = _REPO / "REFACTOR_SPECS" / "final_results"
+DEFAULT_OUT = Path(os.environ.get("PAPER_ROOT", Path.home() / "Projects" / "lnn_paper")) / "final_results"  # the article repository
 DEFAULT_DATA_ROOT = "data/identification/r7-nopayload"
 VARIANTS = ("iiwa_drive", "iiwa_bus", "ur10", "fmrr")
 STEMS = {"iiwa_drive": "kuka_lbr_iiwa_14_r820_table_drive_round7_nopayload",

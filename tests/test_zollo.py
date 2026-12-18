@@ -315,3 +315,13 @@ def test_consumer_inputs_use_the_contract_window(planar):
     assert theta is bag.theta and dtheta is bag.dtheta
     assert np.sqrt(np.mean((ddtheta[5:-5] - bag.exact["ddtheta"][5:-5]) ** 2)) < 0.05 * np.sqrt(
         np.mean(bag.exact["ddtheta"] ** 2))
+
+
+def test_paper_root_placeholder(monkeypatch, tmp_path):
+    from elastic_sim.zollo.config import resolve_path
+
+    monkeypatch.setenv("PAPER_ROOT", str(tmp_path / "paper"))
+    assert resolve_path("${PAPER_ROOT}/final_results/data/x.csv", tmp_path / "repo") == tmp_path / "paper/final_results/data/x.csv"
+    assert resolve_path("reports/x.csv", tmp_path / "repo") == tmp_path / "repo/reports/x.csv"
+    monkeypatch.delenv("PAPER_ROOT")
+    assert resolve_path("${PAPER_ROOT}/a", tmp_path) == Path.home() / "Projects/lnn_paper/a"

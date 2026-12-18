@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,19 @@ from typing import Any
 import yaml
 
 from .identify import IdentificationConfig
+
+#: The article repository (``lnn_paper``): its ``final_results/data`` holds the LNN reference numbers.
+PAPER_TOKEN = "${PAPER_ROOT}"
+
+
+def resolve_path(value: str | Path, repo: Path) -> Path:
+    """``${PAPER_ROOT}`` -> ``$PAPER_ROOT`` (default ``~/Projects/lnn_paper``); relative paths are under ``repo``."""
+    text = str(value)
+    if text.startswith(PAPER_TOKEN):
+        paper = os.environ.get("PAPER_ROOT", str(Path.home() / "Projects" / "lnn_paper"))
+        text = paper + text[len(PAPER_TOKEN):]
+    candidate = Path(text).expanduser()
+    return candidate if candidate.is_absolute() else repo / candidate
 
 
 @dataclass
@@ -24,8 +38,7 @@ class PlatformConfig:
     repo: Path
 
     def resolve(self, value: str | Path) -> Path:
-        candidate = Path(value)
-        return candidate if candidate.is_absolute() else self.repo / candidate
+        return resolve_path(value, self.repo)
 
     def real_files(self) -> dict[str, Path]:
         return {name: self.resolve(path) for name, path in (self.evaluation.get("real") or {}).items()}
@@ -67,8 +80,7 @@ class FairConfig:
     repo: Path
 
     def resolve(self, value: str | Path) -> Path:
-        candidate = Path(value)
-        return candidate if candidate.is_absolute() else self.repo / candidate
+        return resolve_path(value, self.repo)
 
     def real_files(self) -> dict[str, Path]:
         return {name: self.resolve(path) for name, path in (self.evaluation.get("real") or {}).items()}

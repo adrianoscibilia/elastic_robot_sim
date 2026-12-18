@@ -47,8 +47,8 @@ evaluation:
     real_B: excitation_0
 
 references:
-  lnn_sim: REFACTOR_SPECS/final_results/data/model_comparison_taufree.csv
-  real_rows: REFACTOR_SPECS/final_results/data/real_zero_shot_rows.csv
+  lnn_sim: ${PAPER_ROOT}/final_results/data/model_comparison_taufree.csv
+  real_rows: ${PAPER_ROOT}/final_results/data/real_zero_shot_rows.csv
   harness_tolerance: 1.0e-3      # the scorer must reproduce the harness's rigid-URDF numbers to this [N m]
 
 output_dir: reports/zollo/ur10
