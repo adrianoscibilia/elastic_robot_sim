@@ -698,7 +698,7 @@ measured it (R6_02 §5); a `drive` dataset compares with round 5's
 tier kind (R6_04 A-6): a preflight's single rigid bag is reported, not gated.
 `gates.sag_mode: report` records the sag without refusing.
 
-The unattended run is `scripts/round6_run.sh` (`doctor`, `preflight`,
+The unattended run is `round6_run.sh` (now `dynamic_model_nn/campaigns/`; `doctor`, `preflight`,
 `launch`): the production variants `iiwa_drive`, `iiwa_bus`, `fmrr` (UR10
 `drive` failed budget gate 1b and is dropped, `R6_05`; `VARIANTS=... ur10`
 still builds it), each

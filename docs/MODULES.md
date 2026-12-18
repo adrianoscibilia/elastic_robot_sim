@@ -47,7 +47,6 @@ sim-to-real/calibration stack is archived in `legacy/`; see
 | `compare_identification_backends.py` | Re-check the backend pairs of a written dataset. |
 | `report_parameter_bounds.py`, `run_range_sensitivity.py`, `sweep_ft_payload.py` | Studies behind the priors. |
 | `compose_scene_urdf.py`, `compile_urdf_from_description.py`, `view_urdf_mujoco.py`, `generate_serial_trajectory.py` | Asset preparation and inspection. |
-| `round5_weekend.sh`, `launch_helpers.py` | Unattended doctor → preflight → launch runner and its helpers (probe check, dataset stems, stage timeouts). |
 
 ## Where to implement common changes
 

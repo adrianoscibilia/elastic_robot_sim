@@ -1,6 +1,6 @@
 # identified_filter/07 Sec 2 (r9): round-9 copy of ur10_table_round8.yaml.
 # Changed, and only these (06 Sec 2, 07 Sec 2): dataset.output; the 05 D1 te_randomised TE tier
-# (config/campaigns/te_randomised.yaml, the same numbers); 04 B3's full regime: the comb over the main
+# (config/tiers/te_randomised.yaml, the same numbers); 04 B3's full regime: the comb over the main
 # joints' modes [0.5 f_n,min, 2 f_n,max] capped at 25 Hz, acceleration share 0.5.  Same seed, robots and
 # trajectories as r8.  UR10 stiffness was already back at r7's range in r8 (03 F4).
 #

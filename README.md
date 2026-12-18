@@ -51,7 +51,7 @@ No data are kept in git: recordings, datasets and checkpoints live on the
 Plan4ARI SharePoint, under `Data/dynbench/elastic_robot_sim/` with the same
 paths as here (`data/real_robot/...`, `runs/...`). Copy what you need into the
 checkout. The real iiwa runs A and B used by `config/sim2real/`,
-`config/zollo/` and the paper scripts are
+the Zollo baseline (plan4ari-dynid-bench) and the paper scripts are
 `data/real_robot/kuka_lbr_iiwa_14_r820/20261014/iiwa_{real,fast}_all_01/`
 (in git until 2026-12-18); tests that need them skip when they are absent.
 
@@ -87,16 +87,15 @@ A bag whose rollout diverges is excluded from the file and listed under
 `unstable_bags` in the manifest. Divergence means MuJoCo's `BADQACC`/`BADQPOS`/`BADQVEL`
 warnings, a non-finite state, or a joint beyond ten times its span.
 
-### Unattended runs
+### What is not here
 
-`scripts/round5_weekend.sh` runs datasets, Optuna screening, export,
-training and evaluation as resumable stages:
-
-```bash
-PLATFORMS=ur10 MODES=velocity_pi bash scripts/round5_weekend.sh doctor     # GO / NO-GO
-PLATFORMS=ur10 MODES=velocity_pi bash scripts/round5_weekend.sh preflight  # every stage, tiny
-PLATFORMS=ur10 MODES=velocity_pi bash scripts/round5_weekend.sh launch     # detached
-```
+This repository produces data. The unattended training campaigns (round 5–7,
+r8, r9: datasets → Optuna → training → evaluation) are in `dynamic_model_nn`
+(`campaigns/`), which calls the dataset scripts here; the Zollo model-based
+baseline and the checkpoint evaluations are in `plan4ari-dynid-bench`
+(`dynbench/zollo`, `tools/`); the article's reports are in `lnn_paper`
+(`scripts/reports/`). They moved out on 2026-12-18 and run with this
+repository's `.venv` (`ERS_ROOT`).
 
 `launch` refuses in each of these cases:
 - another run holds the lock
@@ -134,7 +133,6 @@ scripts/audit_backends.py          MuJoCo vs Newton on clean columns (audit only
 scripts/compare_identification_backends.py  re-check the backend pairs of a written file
 scripts/report_parameter_bounds.py, run_range_sensitivity.py, sweep_ft_payload.py  prior studies
 scripts/compose_scene_urdf.py      mount an asset on a table as a new scene asset
-scripts/round5_weekend.sh, launch_helpers.py  unattended launcher
 src/elastic_sim/                   the package; see docs/MODULES.md
 scripts/nj110_make_config.py       COMAU NJ110 / N-220 ladder configs from iiwa_R6.yaml and the assets
 tools/stage1_rigid_dataset.py, stage2_friction_dataset.py  r9 rows with a rigid (+ friction) target: staged identification tests
